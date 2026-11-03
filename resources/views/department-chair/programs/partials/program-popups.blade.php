@@ -86,7 +86,7 @@
                 </div>
                 <div class="modal-body">
                     <p class="mb-2">Delete <strong>{{ $program->program_name }}</strong>?</p>
-                    <p class="text-secondary mb-0">Programs with linked students or subjects cannot be deleted.</p>
+                    <p class="text-secondary mb-0">Programs with linked students or classes cannot be deleted.</p>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Cancel</button>

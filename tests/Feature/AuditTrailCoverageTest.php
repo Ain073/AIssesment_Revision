@@ -106,6 +106,7 @@ class AuditTrailCoverageTest extends TestCase
     #[DataProvider('accountPortals')]
     public function test_user_edits_and_deletion_are_logged_once_without_passwords(string $portal, string $role): void
     {
+        $this->createAccountDeletionTables();
         $actor = $this->account($role);
         $target = $this->account('student');
         $passwordHash = $target->password;

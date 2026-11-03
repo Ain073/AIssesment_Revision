@@ -8,6 +8,12 @@ use Tests\Support\AccountFeatureTestCase;
 
 class UserDirectoryTest extends AccountFeatureTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createAccountDeletionTables();
+    }
+
     public function test_user_search_treats_identifier_wildcards_literally_and_keeps_program_filters(): void
     {
         $admin = $this->actor('super_admin');

@@ -248,22 +248,20 @@ class UserController extends BaseController
             ->with('status', 'User account updated successfully.');
     }
 
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): JsonResponse|RedirectResponse
     {
         $actor = $this->currentUser();
         $scopedCollege = $this->scopedCollege($actor);
 
         abort_unless($scopedCollege, 403, 'Dean account needs an assigned college before deleting users.');
 
-        $targetUser = $this->scopedUser($user, $scopedCollege->college_id);
+        DB::transaction(function () use ($user, $actor, $scopedCollege) {
+            $targetUser = User::whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $targetUser = $this->scopedUser($targetUser, $scopedCollege->college_id);
+            if ($reason = $targetUser->deletionBlockReason($actor->id)) {
+                throw ValidationException::withMessages(['user' => $reason]);
+            }
 
-        if ($targetUser->is($actor)) {
-            return redirect()
-                ->back()
-                ->withErrors(['user' => 'You cannot delete your own account.']);
-        }
-
-        DB::transaction(function () use ($targetUser, $actor, $scopedCollege) {
             Log::info('User account deleted by admin/dean.', [
                 'actor_id' => $actor->id,
                 'user_id' => $targetUser->id,
@@ -272,6 +270,10 @@ class UserController extends BaseController
 
             $targetUser->delete();
         });
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'User account deleted successfully.']);
+        }
 
         return redirect()
             ->back()

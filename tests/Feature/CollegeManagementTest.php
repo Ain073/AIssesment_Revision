@@ -11,6 +11,12 @@ use Tests\Support\AccountFeatureTestCase;
 
 class CollegeManagementTest extends AccountFeatureTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createAcademicDesignationTables();
+    }
+
     public function test_college_acronym_migration_preserves_existing_records_and_department_links(): void
     {
         $migration = require database_path('migrations/2026_10_18_000001_add_college_acronym_to_colleges_table.php');

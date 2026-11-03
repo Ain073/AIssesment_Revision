@@ -24,6 +24,7 @@ class TeacherController extends BaseController
         $selectedDepartmentId = $selectedDepartment?->department_id;
 
         $teachers = User::with(['roles', 'instructorProfile.department.college'])
+            ->withDeletionChecks()
             ->whereHas('roles', fn ($query) => $query->where('role_name', 'instructor'))
             ->whereHas(
                 'instructorProfile.department',

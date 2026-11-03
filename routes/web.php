@@ -165,6 +165,8 @@ Route::middleware(['auth', 'admin_dean', 'password_changed', 'no_cache'])
         Route::get('/dashboard', [AdminDeanDashboardController::class, 'index'])->name('dashboard');
         Route::get('/departments', [AdminDeanDepartmentController::class, 'index'])->name('departments');
         Route::post('/departments', [AdminDeanDepartmentController::class, 'store'])->name('departments.store');
+        Route::put('/departments/{department}', [AdminDeanDepartmentController::class, 'update'])->name('departments.update');
+        Route::delete('/departments/{department}', [AdminDeanDepartmentController::class, 'destroy'])->name('departments.destroy');
         Route::get('/teachers', [AdminDeanTeacherController::class, 'index'])->name('teachers');
         Route::get('/designations', [AdminDeanDesignationController::class, 'index'])->name('designations');
         Route::post('/teachers/{user}/department-chair-designation', [AdminDeanDesignationController::class, 'grantDepartmentChair'])->name('teachers.department-chair.grant');

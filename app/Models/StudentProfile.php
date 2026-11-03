@@ -53,4 +53,9 @@ class StudentProfile extends Model
         return $this->classDetails()
             ->where('entry_method', ClassDetail::METHOD_JOIN_CODE);
     }
+
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(Submission::class, 'student_profile_id', 'student_profile_id');
+    }
 }

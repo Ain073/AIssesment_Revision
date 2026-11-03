@@ -15,6 +15,12 @@ use Tests\Support\AccountFeatureTestCase;
 
 class StudentAccountImportTest extends AccountFeatureTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createAccountDeletionTables();
+    }
+
     public function test_student_import_conflict_after_preview_does_not_create_accounts_or_audit_entries(): void
     {
         Mail::fake();

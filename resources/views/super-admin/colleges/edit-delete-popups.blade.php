@@ -1,5 +1,6 @@
 {{-- Edit and delete popups for colleges and departments --}}
 @foreach ($colleges as $college)
+    @php($collegeDeleteBlockReason = $college->deletionBlockReason())
     <div class="modal fade" id="viewCollegeModal{{ $college->college_id }}" tabindex="-1" aria-labelledby="viewCollegeModalLabel{{ $college->college_id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -29,10 +30,13 @@
                         </div>
                     </div>
                 </div>
+                @if ($collegeDeleteBlockReason)
+                    <p class="small text-secondary px-4 pb-3 mb-0">{{ $collegeDeleteBlockReason }}</p>
+                @endif
                 <div class="modal-footer">
                     <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Close</button>
                     <button class="btn btn-outline-psu px-4" data-bs-target="#editCollegeModal{{ $college->college_id }}" data-bs-toggle="modal" type="button">Edit</button>
-                    <button class="btn btn-danger px-4" data-bs-target="#deleteCollegeModal{{ $college->college_id }}" data-bs-toggle="modal" type="button">Delete</button>
+                    <button class="btn btn-danger px-4" data-bs-target="#deleteCollegeModal{{ $college->college_id }}" data-bs-toggle="modal" type="button" @disabled($collegeDeleteBlockReason !== null)>Delete</button>
                 </div>
             </div>
         </div>
@@ -64,7 +68,7 @@
 
     <div class="modal fade" id="deleteCollegeModal{{ $college->college_id }}" tabindex="-1" aria-labelledby="deleteCollegeModalLabel{{ $college->college_id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form action="{{ route('super-admin.colleges.destroy', $college) }}" class="modal-content" method="POST">
+            <form action="{{ route('super-admin.colleges.destroy', $college) }}" class="modal-content" method="POST" data-ajax-form data-reload-page-on-success="true" data-preserve-page-state="true">
                 @csrf
                 @method('DELETE')
                 <div class="modal-header">
@@ -76,12 +80,12 @@
                     </div>
                     <h4 class="h5 fw-bold" style="color: var(--psu-navy);">Delete {{ $college->college_name }}?</h4>
                     <p class="text-secondary mb-0">
-                        This will also remove related departments and programs under this college.
+                        {{ $collegeDeleteBlockReason ?? 'This will permanently delete this unused college.' }}
                     </p>
                 </div>
                 <div class="modal-footer justify-content-center">
                     <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Cancel</button>
-                    <button class="btn btn-danger px-4" type="submit">Delete College</button>
+                    <button class="btn btn-danger px-4" type="submit" @disabled($collegeDeleteBlockReason !== null)>Delete College</button>
                 </div>
             </form>
         </div>
@@ -89,6 +93,7 @@
 @endforeach
 
 @foreach ($departments as $department)
+    @php($departmentDeleteBlockReason = $department->deletionBlockReason())
     <div class="modal fade" id="viewDepartmentModal{{ $department->department_id }}" tabindex="-1" aria-labelledby="viewDepartmentModalLabel{{ $department->department_id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -114,10 +119,13 @@
                         </div>
                     </div>
                 </div>
+                @if ($departmentDeleteBlockReason)
+                    <p class="small text-secondary px-4 pb-3 mb-0">{{ $departmentDeleteBlockReason }}</p>
+                @endif
                 <div class="modal-footer">
                     <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Close</button>
                     <button class="btn btn-outline-psu px-4" data-bs-target="#editDepartmentModal{{ $department->department_id }}" data-bs-toggle="modal" type="button">Edit</button>
-                    <button class="btn btn-danger px-4" data-bs-target="#deleteDepartmentModal{{ $department->department_id }}" data-bs-toggle="modal" type="button">Delete</button>
+                    <button class="btn btn-danger px-4" data-bs-target="#deleteDepartmentModal{{ $department->department_id }}" data-bs-toggle="modal" type="button" @disabled($departmentDeleteBlockReason !== null)>Delete</button>
                 </div>
             </div>
         </div>
@@ -155,7 +163,7 @@
 
     <div class="modal fade" id="deleteDepartmentModal{{ $department->department_id }}" tabindex="-1" aria-labelledby="deleteDepartmentModalLabel{{ $department->department_id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form action="{{ route('super-admin.departments.destroy', $department) }}" class="modal-content" method="POST">
+            <form action="{{ route('super-admin.departments.destroy', $department) }}" class="modal-content" method="POST" data-ajax-form data-reload-page-on-success="true" data-preserve-page-state="true">
                 @csrf
                 @method('DELETE')
                 <div class="modal-header">
@@ -167,12 +175,12 @@
                     </div>
                     <h4 class="h5 fw-bold" style="color: var(--psu-navy);">Delete {{ $department->dept_name }}?</h4>
                     <p class="text-secondary mb-0">
-                        Linked instructor profiles may lose this department assignment.
+                        {{ $departmentDeleteBlockReason ?? 'This will permanently delete this unused department.' }}
                     </p>
                 </div>
                 <div class="modal-footer justify-content-center">
                     <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Cancel</button>
-                    <button class="btn btn-danger px-4" type="submit">Delete Department</button>
+                    <button class="btn btn-danger px-4" type="submit" @disabled($departmentDeleteBlockReason !== null)>Delete Department</button>
                 </div>
             </form>
         </div>

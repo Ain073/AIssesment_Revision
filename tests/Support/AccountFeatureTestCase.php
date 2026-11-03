@@ -42,6 +42,7 @@ abstract class AccountFeatureTestCase extends TestCase
             $table->string('status');
             $table->boolean('must_change_password')->default(false);
             $table->unsignedBigInteger('session_version')->default(0);
+            $table->rememberToken();
             $table->timestamps();
         });
         Schema::create('roles', function (Blueprint $table) {
@@ -171,6 +172,11 @@ abstract class AccountFeatureTestCase extends TestCase
             'dean' => ['admin-dean', 'admin_dean'],
             'department chair' => ['department-chair', 'department_chair'],
         ];
+    }
+
+    protected function createAcademicDesignationTables(): void
+    {
+        (require database_path('migrations/2026_09_25_000002_create_designations_and_designation_details_tables.php'))->up();
     }
 
     public static function accountUpdates(): array

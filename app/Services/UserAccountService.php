@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class UserAccountService
@@ -63,6 +64,15 @@ class UserAccountService
 
     public function updateAccount(User $user, array $data, array $managedRoles = []): void
     {
+        $removesProfile = $data['base_role'] === 'student'
+            ? $user->instructorProfile()->exists()
+            : $user->studentProfile()->exists();
+        if ($removesProfile && $user->deletionBlockReason()) {
+            throw ValidationException::withMessages([
+                'base_role' => 'This account has linked records or a designation and cannot change account type. You can update its Status instead.',
+            ]);
+        }
+
         $user->fill([
             'name' => $this->buildName($data),
             'first_name' => $data['first_name'],

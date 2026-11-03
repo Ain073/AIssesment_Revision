@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Str;
 
 class College extends Model
 {
@@ -46,5 +47,23 @@ class College extends Model
             'college_id',
             'department_id'
         );
+    }
+
+    public function designationDetails(): HasMany
+    {
+        return $this->hasMany(DesignationDetail::class, 'college_id', 'college_id');
+    }
+
+    public function deletionBlockReason(): ?string
+    {
+        $links = [];
+        foreach (['departments' => 'departments', 'designationDetails' => 'designation history'] as $relation => $label) {
+            $count = $this->getAttribute(Str::snake($relation).'_count');
+            if ($count !== null ? $count > 0 : $this->{$relation}()->lockForUpdate()->exists()) {
+                $links[] = $label;
+            }
+        }
+
+        return $links ? 'This college has linked '.implode(', ', $links).' and cannot be deleted.' : null;
     }
 }

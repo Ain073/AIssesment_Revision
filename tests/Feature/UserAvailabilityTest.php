@@ -7,6 +7,12 @@ use Tests\Support\AccountFeatureTestCase;
 
 class UserAvailabilityTest extends AccountFeatureTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createAccountDeletionTables();
+    }
+
     #[DataProvider('accountUpdates')]
     public function test_live_availability_excludes_only_the_authorized_edited_account(string $portal, string $actorRole, string $baseRole): void
     {

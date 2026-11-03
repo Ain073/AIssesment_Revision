@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class UserController extends BaseController
 {
@@ -193,7 +194,7 @@ class UserController extends BaseController
             ->with('status', 'User account updated successfully.');
     }
 
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): JsonResponse|RedirectResponse
     {
         $actor = $this->currentUser();
         $scopedDepartment = $this->scopedDepartment($actor);
@@ -201,15 +202,13 @@ class UserController extends BaseController
 
         abort_unless($scopedDepartment, 403, 'Department Chair account needs an assigned department before deleting users.');
 
-        $targetUser = $this->scopedUser($user, $scopedDepartment->department_id, $programIds);
+        DB::transaction(function () use ($user, $actor, $scopedDepartment, $programIds) {
+            $targetUser = User::whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $targetUser = $this->scopedUser($targetUser, $scopedDepartment->department_id, $programIds);
+            if ($reason = $targetUser->deletionBlockReason($actor->id)) {
+                throw ValidationException::withMessages(['user' => $reason]);
+            }
 
-        if ($targetUser->is($actor)) {
-            return redirect()
-                ->back()
-                ->withErrors(['user' => 'You cannot delete your own account.']);
-        }
-
-        DB::transaction(function () use ($targetUser, $actor, $scopedDepartment) {
             Log::info('User account deleted by department chair.', [
                 'actor_id' => $actor->id,
                 'user_id' => $targetUser->id,
@@ -218,6 +217,10 @@ class UserController extends BaseController
 
             $targetUser->delete();
         });
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'User account deleted successfully.']);
+        }
 
         return redirect()
             ->back()

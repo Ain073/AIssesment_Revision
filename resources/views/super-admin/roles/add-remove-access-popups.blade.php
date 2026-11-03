@@ -7,7 +7,6 @@
                         <h3 class="modal-title h4 mb-0" id="grantAdminDeanModalLabel">Designate Dean</h3>
                         <p class="small text-white-50 mb-0">Assign a faculty member as college dean</p>
                     </div>
-                    <button class="btn-close btn-close-white" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     {{-- Filter by College & Small Search Bar --}}

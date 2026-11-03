@@ -6,6 +6,7 @@ namespace App\Models;
 use App\Models\Concerns\UsesPublicId;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -83,6 +84,71 @@ class User extends Authenticatable
     public function appNotifications(): HasMany
     {
         return $this->hasMany(AppNotification::class);
+    }
+
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class, 'user_id');
+    }
+
+    public function gradedAnswers(): HasMany
+    {
+        return $this->hasMany(SubmissionAnswer::class, 'checked_by');
+    }
+
+    public function madeDesignations(): HasMany
+    {
+        return $this->hasMany(DesignationDetail::class, 'designated_by');
+    }
+
+    public function scopeWithDeletionChecks(Builder $query): void
+    {
+        $query->withExists(['auditLogs', 'gradedAnswers', 'madeDesignations'])
+            ->with([
+                'instructorProfile' => fn ($profile) => $profile->withExists(['classDetails', 'assessments', 'designationDetails']),
+                'studentProfile' => fn ($profile) => $profile->withExists(['classDetails', 'submissions']),
+            ]);
+    }
+
+    public function deletionBlockReason(?int $actorId = null): ?string
+    {
+        if ($this->getKey() === $actorId) {
+            return 'You cannot delete your own account.';
+        }
+
+        $roles = $this->relationLoaded('roles') ? $this->roles : $this->roles()->lockForUpdate()->get();
+        if ($roles->contains('role_name', 'super_admin')) {
+            return 'Admin accounts cannot be deleted here.';
+        }
+        if ($roles->pluck('role_name')->intersect(['admin_dean', 'department_chair'])->isNotEmpty()) {
+            return 'This account has an active designation. To deactivate it, open Edit and set Status to Inactive.';
+        }
+
+        $instructor = $this->relationLoaded('instructorProfile') ? $this->instructorProfile : $this->instructorProfile()->lockForUpdate()->first();
+        $student = $this->relationLoaded('studentProfile') ? $this->studentProfile : $this->studentProfile()->lockForUpdate()->first();
+        $links = [];
+        foreach ([
+            [$instructor, 'classDetails', 'class records'],
+            [$instructor, 'assessments', 'assessments'],
+            [$instructor, 'designationDetails', 'designation history'],
+            [$student, 'classDetails', 'class records'],
+            [$student, 'submissions', 'submissions'],
+            [$this, 'gradedAnswers', 'grading history'],
+            [$this, 'madeDesignations', 'designation history'],
+            [$this, 'auditLogs', 'activity history'],
+        ] as [$record, $relation, $label]) {
+            if (! $record) {
+                continue;
+            }
+            $exists = $record->getAttribute(Str::snake($relation).'_exists');
+            if ($exists ?? $record->{$relation}()->lockForUpdate()->exists()) {
+                $links[] = $label;
+            }
+        }
+
+        return $links
+            ? 'This account has linked '.implode(', ', array_unique($links)).'. To deactivate it, open Edit and set Status to Inactive.'
+            : null;
     }
 
     public function hasRole(string $roleName): bool

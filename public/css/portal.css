@@ -563,6 +563,20 @@ h1, h2, h3, .brand-text {
     color: #fff;
 }
 
+.btn-outline-psu {
+    --bs-btn-color: var(--psu-navy);
+    --bs-btn-border-color: var(--psu-navy);
+    --bs-btn-hover-color: var(--psu-navy);
+    --bs-btn-hover-bg: #edf2ff;
+    --bs-btn-hover-border-color: var(--psu-navy);
+    --bs-btn-active-color: var(--psu-navy);
+    --bs-btn-active-bg: #edf2ff;
+    --bs-btn-active-border-color: var(--psu-navy);
+    --bs-btn-disabled-color: var(--psu-navy);
+    --bs-btn-disabled-border-color: var(--psu-navy);
+    font-weight: 700;
+}
+
 .record-action-trigger {
     display: inline-flex;
     align-items: center;

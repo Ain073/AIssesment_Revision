@@ -2,6 +2,7 @@
 @foreach ($users as $user)
     @php
         $isInstructorAccount = $user->hasRole('instructor');
+        $deleteBlockReason = $user->deletionBlockReason((int) auth()->id());
         $isStudentAccount = $user->hasRole('student');
     @endphp
 
@@ -13,7 +14,6 @@
                         <h3 class="modal-title h4 mb-1" id="viewUserModalLabel{{ $user->id }}">User Details</h3>
                         <p class="small text-white-50 mb-0 text-break">{{ $user->displayName() }}</p>
                     </div>
-                    <button class="btn-close btn-close-white flex-shrink-0" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-3 p-md-4">
                     <div class="row g-3 g-md-4">
@@ -87,13 +87,17 @@
                         @endif
                     </div>
                 </div>
+                @if ($deleteBlockReason && ! $user->hasRole('super_admin'))
+                    <p class="small text-secondary px-3 px-md-4 pb-3 mb-0">{{ $deleteBlockReason }}</p>
+                @endif
                 <div class="modal-footer px-3 px-md-4 py-3">
+                    <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Close</button>
                     @if (! $user->hasRole('super_admin'))
                         @if ($user->hasRole('admin_dean'))
                             <button class="btn btn-warning px-4" data-bs-target="#removeUserDeanDesignationModal{{ $user->id }}" data-bs-toggle="modal" type="button">Remove Designation</button>
                         @endif
                         <button class="btn btn-outline-psu px-4" data-bs-target="#editUserModal{{ $user->id }}" data-bs-toggle="modal" type="button">Edit</button>
-                        <button class="btn btn-danger px-4" data-bs-target="#deleteUserModal{{ $user->id }}" data-bs-toggle="modal" type="button">Delete</button>
+                        <button class="btn btn-danger px-4" data-bs-target="#deleteUserModal{{ $user->id }}" data-bs-toggle="modal" type="button" @disabled($deleteBlockReason !== null)>Delete</button>
                     @endif
                 </div>
             </div>
@@ -251,7 +255,7 @@
 
         <div class="modal fade" id="deleteUserModal{{ $user->id }}" tabindex="-1" aria-labelledby="deleteUserModalLabel{{ $user->id }}" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
-                <form action="{{ route('super-admin.users.destroy', $user) }}" class="modal-content" method="POST">
+                <form action="{{ route('super-admin.users.destroy', $user) }}" class="modal-content" method="POST" data-ajax-form data-reload-page-on-success="true" data-preserve-page-state="true">
                     @csrf
                     @method('DELETE')
                     <div class="modal-header">
@@ -263,11 +267,11 @@
                             <p class="fw-bold mb-1" style="color: var(--psu-navy);">{{ $user->displayName() }}</p>
                             <p class="small text-secondary mb-0">{{ $user->email }}</p>
                         </div>
-                        <p class="text-danger small mt-3 mb-0">This action will remove the user account from the system.</p>
+                        <p class="text-danger small mt-3 mb-0">{{ $deleteBlockReason ?? 'This will permanently delete this unused account from the system.' }}</p>
                     </div>
                     <div class="modal-footer">
                         <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Cancel</button>
-                        <button class="btn btn-danger px-4" type="submit">Confirm Delete</button>
+                        <button class="btn btn-danger px-4" type="submit" @disabled($deleteBlockReason !== null)>Confirm Delete</button>
                     </div>
                 </form>
             </div>

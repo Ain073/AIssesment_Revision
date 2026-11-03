@@ -66,6 +66,7 @@ abstract class BaseController extends Controller
         $scopedDepartmentId = $scopedDepartment?->department_id;
 
         $teachers = User::with(['roles', 'instructorProfile.department.college'])
+            ->withDeletionChecks()
             ->whereHas('roles', fn ($query) => $query->where('role_name', 'instructor'))
             ->when(
                 $scopedDepartmentId,
@@ -80,7 +81,11 @@ abstract class BaseController extends Controller
 
         $students = $scopedProgramIds->isNotEmpty()
             ? StudentProfile::query()
-                ->with(['user.roles', 'program.department.college'])
+                ->with([
+                    'user' => fn ($query) => $query->with('roles')->withDeletionChecks(),
+                    'program.department.college',
+                ])
+                ->withExists(['classDetails', 'submissions'])
                 ->whereIn('program_id', $scopedProgramIds)
                 ->tap(fn ($query) => RecordSearch::apply($query, ['student_number', 'user.name', 'user.first_name', 'user.middle_name', 'user.last_name', 'user.email']))
                 ->get()

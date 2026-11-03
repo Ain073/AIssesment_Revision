@@ -20,7 +20,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -61,6 +60,7 @@ class UserController extends Controller
         $selectedProgramId = $selectedProgram?->program_id;
 
         $usersQuery = User::with(['roles', 'instructorProfile.department.college', 'studentProfile.program.department.college'])
+            ->withDeletionChecks()
             ->tap(fn ($query) => RecordSearch::apply($query, RecordSearch::USER_FIELDS))
             ->orderBy('last_name')
             ->orderBy('first_name')
@@ -392,21 +392,26 @@ class UserController extends Controller
             ->with('status', 'User account updated successfully.');
     }
 
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): JsonResponse|RedirectResponse
     {
-        if ($user->hasRole('super_admin')) {
-            return redirect()
-                ->route('super-admin.users')
-                ->withErrors(new MessageBag(['user' => 'Admin account cannot be deleted.']));
+        DB::transaction(function () use ($user): void {
+            $targetUser = User::whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            if ($reason = $targetUser->deletionBlockReason((int) Auth::id())) {
+                throw ValidationException::withMessages(['user' => $reason]);
+            }
+
+            Log::warning('User account deleted by super admin.', [
+                'actor_id' => Auth::id(),
+                'user_id' => $targetUser->id,
+                'email' => $targetUser->email,
+            ]);
+
+            $targetUser->delete();
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'User account deleted successfully.']);
         }
-
-        Log::warning('User account deleted by super admin.', [
-            'actor_id' => Auth::id(),
-            'user_id' => $user->id,
-            'email' => $user->email,
-        ]);
-
-        $user->delete();
 
         return redirect()
             ->route('super-admin.users')

@@ -8,11 +8,14 @@ use App\Http\Controllers\Controller;
 use App\Models\College;
 use App\Models\Department;
 use App\Services\AuditLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -22,13 +25,13 @@ class CollegeDepartmentController extends Controller
     {
         return view('super-admin.colleges.index', [
             'collegeOptions' => College::orderBy('college_name')->get(),
-            'colleges' => College::withCount('departments')
+            'colleges' => College::withCount(['departments', 'designationDetails'])
                 ->tap(fn ($query) => RecordSearch::apply($query, ['college_name', 'college_acronym']))
                 ->orderBy('college_name')
                 ->get(),
             'departments' => Department::with('college')
                 ->tap(fn ($query) => RecordSearch::apply($query, ['dept_name', 'college.college_name', 'college.college_acronym']))
-                ->withCount('instructorProfiles')
+                ->withCount(['instructorProfiles', 'programs', 'subjects', 'designationDetails'])
                 ->orderBy('dept_name')
                 ->get(),
         ]);
@@ -161,20 +164,30 @@ class CollegeDepartmentController extends Controller
         }
     }
 
-    public function destroyCollege(College $college): RedirectResponse
+    public function destroyCollege(Request $request, College $college): JsonResponse|RedirectResponse
     {
         $collegeName = $college->college_name;
-        $departmentCount = $college->departments()->count();
-        $programCount = $college->programs()->count();
 
         try {
-            $college->delete();
+            DB::transaction(function () use ($college): void {
+                $lockedCollege = College::whereKey($college->getKey())->lockForUpdate()->firstOrFail();
+                if ($reason = $lockedCollege->deletionBlockReason()) {
+                    throw ValidationException::withMessages(['college' => $reason]);
+                }
+                $lockedCollege->delete();
+            });
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             Log::warning('College delete failed.', [
                 'actor_id' => Auth::id(),
                 'college_id' => $college->college_id,
                 'error' => $exception->getMessage(),
             ]);
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => "Unable to delete {$collegeName} right now. Please try again."], 422);
+            }
 
             return redirect()
                 ->route('super-admin.colleges')
@@ -185,30 +198,43 @@ class CollegeDepartmentController extends Controller
             'actor_id' => Auth::id(),
             'college_id' => $college->college_id,
             'college_name' => $collegeName,
-            'departments_removed' => $departmentCount,
-            'programs_removed' => $programCount,
         ]);
 
-        AuditLogger::log('DELETE', 'Colleges', "Deleted college '{$collegeName}'");
+        AuditLogger::log('DELETE', 'Colleges', "Deleted college '{$collegeName}'", $college);
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => "{$collegeName} deleted successfully."]);
+        }
 
         return redirect()
             ->route('super-admin.colleges')
             ->with('status', "{$collegeName} deleted successfully.");
     }
 
-    public function destroyDepartment(Department $department): RedirectResponse
+    public function destroyDepartment(Request $request, Department $department): JsonResponse|RedirectResponse
     {
         $departmentName = $department->dept_name;
-        $instructorCount = $department->instructorProfiles()->count();
 
         try {
-            $department->delete();
+            DB::transaction(function () use ($department): void {
+                $lockedDepartment = Department::whereKey($department->getKey())->lockForUpdate()->firstOrFail();
+                if ($reason = $lockedDepartment->deletionBlockReason()) {
+                    throw ValidationException::withMessages(['department' => $reason]);
+                }
+                $lockedDepartment->delete();
+            });
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             Log::warning('Department delete failed.', [
                 'actor_id' => Auth::id(),
                 'department_id' => $department->department_id,
                 'error' => $exception->getMessage(),
             ]);
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => "Unable to delete {$departmentName} right now. Please try again."], 422);
+            }
 
             return redirect()
                 ->route('super-admin.colleges')
@@ -219,10 +245,13 @@ class CollegeDepartmentController extends Controller
             'actor_id' => Auth::id(),
             'department_id' => $department->department_id,
             'department_name' => $departmentName,
-            'instructor_profiles_affected' => $instructorCount,
         ]);
 
-        AuditLogger::log('DELETE', 'Colleges', "Deleted department '{$departmentName}'");
+        AuditLogger::log('DELETE', 'Colleges', "Deleted department '{$departmentName}'", $department);
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => "{$departmentName} deleted successfully."]);
+        }
 
         return redirect()
             ->route('super-admin.colleges')

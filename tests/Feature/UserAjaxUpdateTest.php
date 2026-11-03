@@ -8,6 +8,12 @@ use Tests\Support\AccountFeatureTestCase;
 
 class UserAjaxUpdateTest extends AccountFeatureTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createAccountDeletionTables();
+    }
+
     #[DataProvider('accountUpdates')]
     public function test_ajax_form_updates_account_and_returns_json(string $portal, string $actorRole, string $baseRole): void
     {

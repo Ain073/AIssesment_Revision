@@ -17,7 +17,8 @@
         $editStatus = $isEditTarget ? old('status') : $accountUser->status;
         $editDepartmentId = $isEditTarget ? old('department_id') : $accountUser->instructorProfile?->department_id;
         $editProgramId = $isEditTarget ? old('program_id') : $accountUser->studentProfile?->program_id;
-        $deleteDisabled = (int) auth()->id() === (int) $accountUser->id;
+        $deleteBlockReason = $accountUser->deletionBlockReason((int) auth()->id());
+        $deleteDisabled = $deleteBlockReason !== null;
         $authorization = collect([
             $accountUser->hasRole('admin_dean') ? 'Dean' : null,
             $accountUser->hasRole('department_chair') ? 'Department Chair' : null,
@@ -32,7 +33,6 @@
                         <h3 class="modal-title h4 mb-1" id="viewAccountModalLabel{{ $accountUser->id }}">{{ $isInstructorAccount ? 'Teacher Details' : 'Student Details' }}</h3>
                         <p class="small text-white-50 mb-0 text-break">{{ $accountUser->displayName() }}</p>
                     </div>
-                    <button class="btn-close btn-close-white flex-shrink-0" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-3 p-md-4">
                     <div class="row g-3 g-md-4">
@@ -78,7 +78,11 @@
                         @endif
                     </div>
                 </div>
+                @if ($deleteBlockReason)
+                    <p class="small text-secondary px-3 px-md-4 pb-3 mb-0">{{ $deleteBlockReason }}</p>
+                @endif
                 <div class="modal-footer px-3 px-md-4 py-3">
+                    <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" type="button">Close</button>
                     <button class="btn btn-outline-psu px-4" data-bs-target="#editAccountModal{{ $accountUser->id }}" data-bs-toggle="modal" type="button">Edit</button>
                     @if ($accountAllowDepartmentChairDesignation && $isInstructorAccount && ! $accountUser->hasRole('admin_dean'))
                         @if ($accountUser->hasRole('department_chair'))
@@ -185,7 +189,7 @@
 
     <div class="modal fade" id="deleteAccountModal{{ $accountUser->id }}" tabindex="-1" aria-labelledby="deleteAccountModalLabel{{ $accountUser->id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form action="{{ route($accountRoutePrefix.'.users.destroy', $accountUser) }}" class="modal-content" method="POST">
+            <form action="{{ route($accountRoutePrefix.'.users.destroy', $accountUser) }}" class="modal-content" method="POST" data-ajax-form data-reload-page-on-success="true" data-preserve-page-state="true">
                 @csrf
                 @method('DELETE')
                 <div class="modal-header">
@@ -193,14 +197,14 @@
                 </div>
                 <div class="modal-body">
                     @if ($deleteDisabled)
-                        <div class="alert alert-warning mb-0">You cannot delete your own account.</div>
+                        <div class="alert alert-warning mb-0">{{ $deleteBlockReason }}</div>
                     @else
                         <p class="mb-2">You are about to delete this account:</p>
                         <div class="border rounded p-3" style="background: #eff4ff;">
                             <p class="fw-bold mb-1" style="color: var(--psu-navy);">{{ $accountUser->displayName() }}</p>
                             <p class="small text-secondary mb-0">{{ $accountUser->email }}</p>
                         </div>
-                        <p class="text-danger small mt-3 mb-0">This will remove the account from this portal scope.</p>
+                        <p class="text-danger small mt-3 mb-0">This will permanently delete this unused account from the system.</p>
                     @endif
                 </div>
                 <div class="modal-footer">

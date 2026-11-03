@@ -200,7 +200,6 @@
                         <h3 class="modal-title h4 mb-0" id="grantDepartmentChairModalLabel">Designate Department Chair</h3>
                         <p class="small text-white-50 mb-0">Assign a faculty member as department chair</p>
                     </div>
-                    <button class="btn-close btn-close-white" data-bs-dismiss="modal" type="button" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     {{-- Filter by Department & Small Search Bar --}}

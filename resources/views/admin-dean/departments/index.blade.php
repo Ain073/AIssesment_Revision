@@ -43,6 +43,7 @@
                         <th>Department Name</th>
                         <th>College</th>
                         <th>Instructors</th>
+                        <th class="text-end">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -59,10 +60,16 @@
                                 {{ $department->instructor_profiles_count }}
                                 {{ $department->instructor_profiles_count === 1 ? 'Instructor' : 'Instructors' }}
                             </td>
+                            <td class="text-end">
+                                <button class="btn btn-sm record-action-trigger" data-bs-target="#viewDepartmentModal{{ $department->department_id }}" data-bs-toggle="modal" type="button" aria-label="View {{ $department->dept_name }}">
+                                    <span class="material-symbols-outlined fs-6">visibility</span>
+                                    View
+                                </button>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td class="text-center py-5" colspan="3">
+                            <td class="text-center py-5" colspan="4">
                                 <div class="empty-icon mb-3"><span class="material-symbols-outlined fs-2">apartment</span></div>
                                 <h4 class="h4" style="color: var(--psu-navy);">No departments yet</h4>
                                 <button class="btn btn-psu d-inline-flex align-items-center gap-2" data-bs-target="#departmentModal" data-bs-toggle="modal" type="button">
@@ -82,6 +89,7 @@
     </section>
 
     @include('admin-dean.departments.create-department-form')
+    @include('admin-dean.departments.view-edit-popups')
 @endsection
 
 @push('scripts')
