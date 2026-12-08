@@ -279,13 +279,11 @@ class AssessmentController extends BaseController
             return $studentProfile;
         }
 
-        $unavailable = $this->prepareAccessibleAssessment($publishAssessment, $studentProfile);
+        $submission = $this->submittableAttemptOrRedirect($publishAssessment, $studentProfile);
 
-        if ($unavailable instanceof RedirectResponse) {
-            return $unavailable;
+        if ($submission instanceof RedirectResponse) {
+            return $submission;
         }
-
-        $publishAssessment->load(['assessment.items.choices', 'classDetail.class']);
 
         $validated = $request->validate([
             'answers' => ['nullable', 'array'],
@@ -294,19 +292,6 @@ class AssessmentController extends BaseController
 
         $answers = collect($validated['answers'] ?? []);
         $items = $publishAssessment->assessment->items;
-
-        $submission = Submission::query()
-            ->where('publish_assessment_id', $publishAssessment->publish_assessment_id)
-            ->where('student_profile_id', $studentProfile->student_profile_id)
-            ->where('status', Submission::STATUS_IN_PROGRESS)
-            ->latest('attempt_number')
-            ->first();
-
-        if (! $submission) {
-            return redirect()
-                ->route('student.assessments')
-                ->withErrors(['assessment' => 'No active attempt was found. Start the assessment before submitting.']);
-        }
 
         DB::transaction(function () use ($publishAssessment, $items, $answers, $submission) {
             $lockedSubmission = Submission::query()
@@ -354,16 +339,15 @@ class AssessmentController extends BaseController
                 ]);
             }
 
-            $warningLimit = $this->warningLimit($publishAssessment);
             $lockedSubmission->update([
                 'status' => Submission::STATUS_SUBMITTED,
-                'completion_reason' => $warningLimit > 0 && $lockedSubmission->warning_count >= $warningLimit
-                    ? Submission::COMPLETION_WARNING_LIMIT
-                    : Submission::COMPLETION_MANUAL,
+                'completion_reason' => $this->completionReason($publishAssessment, $lockedSubmission),
                 'last_activity_at' => now(),
                 'submitted_at' => now(),
             ]);
         });
+
+        $submission->refresh();
 
         Log::info('Student submitted assessment.', [
             'actor_id' => $user->id,
@@ -371,7 +355,8 @@ class AssessmentController extends BaseController
             'publish_assessment_id' => $publishAssessment->publish_assessment_id,
             'assessment_id' => $publishAssessment->assessment_id,
             'submission_id' => $submission->submission_id,
-            'warning_count' => $submission->fresh()->warning_count,
+            'warning_count' => $submission->warning_count,
+            'completion_reason' => $submission->completion_reason,
         ]);
 
         $publishAssessment->loadMissing('assessment', 'classDetail.class.instructorProfile.user');
@@ -390,6 +375,25 @@ class AssessmentController extends BaseController
 
         return redirect()
             ->route('student.assessments.submitted', $publishAssessment);
+    }
+
+    /**
+     * The reason is derived on the server so it cannot be spoofed by the client:
+     * reaching the warning limit wins, then arriving after the assessment closed.
+     */
+    private function completionReason(PublishAssessment $publishAssessment, Submission $submission): string
+    {
+        $warningLimit = $this->warningLimit($publishAssessment);
+
+        if ($warningLimit > 0 && $submission->warning_count >= $warningLimit) {
+            return Submission::COMPLETION_WARNING_LIMIT;
+        }
+
+        if ($publishAssessment->isClosedAt(now())) {
+            return Submission::COMPLETION_TIME_EXPIRED;
+        }
+
+        return Submission::COMPLETION_MANUAL;
     }
 
     private function answerRows(Submission $submission, Collection $items): Collection

@@ -219,12 +219,7 @@ class BaseController extends Controller
                     ->withErrors(['assessment' => 'You already submitted this assessment before it was republished.']);
             }
 
-            $activeSubmission = Submission::query()
-                ->where('publish_assessment_id', $publishAssessment->publish_assessment_id)
-                ->where('student_profile_id', $studentProfile->student_profile_id)
-                ->where('status', Submission::STATUS_IN_PROGRESS)
-                ->latest('attempt_number')
-                ->first();
+            $activeSubmission = $this->activeSubmission($publishAssessment, $studentProfile);
 
             if ($activeSubmission) {
                 $activeSubmission->update(['last_activity_at' => now()]);
@@ -258,6 +253,50 @@ class BaseController extends Controller
         });
     }
 
+    /**
+     * Resolve the in-progress attempt that the student is submitting. Unlike opening
+     * an assessment, submitting stays allowed during the post-deadline grace window
+     * so timer-triggered submissions that arrive slightly late are not lost.
+     */
+    protected function submittableAttemptOrRedirect(
+        PublishAssessment $publishAssessment,
+        StudentProfile $studentProfile
+    ): Submission|RedirectResponse {
+        $this->ensurePublishedAssessmentEnrollment($publishAssessment, $studentProfile);
+
+        $submission = $this->activeSubmission($publishAssessment, $studentProfile);
+
+        if (! $submission) {
+            return redirect()
+                ->route('student.assessments')
+                ->withErrors(['assessment' => 'No active attempt was found. Start the assessment before submitting.']);
+        }
+
+        if ($this->isSubmittedStudentLockedAfterReopen($publishAssessment, $studentProfile)) {
+            return redirect()
+                ->route('student.assessments')
+                ->withErrors(['assessment' => 'This assessment is not available to take right now.']);
+        }
+
+        if (! $publishAssessment->acceptsInProgressSubmissionsAt(now())) {
+            return redirect()
+                ->route('student.assessments')
+                ->withErrors(['assessment' => 'The time for this assessment has ended, so this attempt can no longer be submitted.']);
+        }
+
+        return $submission;
+    }
+
+    protected function activeSubmission(PublishAssessment $publishAssessment, StudentProfile $studentProfile): ?Submission
+    {
+        return Submission::query()
+            ->where('publish_assessment_id', $publishAssessment->publish_assessment_id)
+            ->where('student_profile_id', $studentProfile->student_profile_id)
+            ->where('status', Submission::STATUS_IN_PROGRESS)
+            ->latest('attempt_number')
+            ->first();
+    }
+
     protected function securityEventEnabled(PublishAssessment $publishAssessment, string $eventType): bool
     {
         return match ($eventType) {
@@ -282,7 +321,7 @@ class BaseController extends Controller
     {
         $now = now();
 
-        if ($publishAssessment->due_at && $publishAssessment->due_at->copy()->endOfMinute()->lt($now)) {
+        if ($publishAssessment->isClosedAt($now)) {
             return 'completed';
         }
 

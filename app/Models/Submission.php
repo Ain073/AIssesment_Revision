@@ -20,6 +20,8 @@ class Submission extends Model
 
     public const COMPLETION_WARNING_LIMIT = 'warning_limit';
 
+    public const COMPLETION_TIME_EXPIRED = 'time_expired';
+
     protected $primaryKey = 'submission_id';
 
     protected $fillable = [

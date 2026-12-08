@@ -12,8 +12,12 @@
     const questionTimeLimitSeconds = Number(settings.questionTimeLimitSeconds);
     const questionTimerEnabled = oneQuestionMode && questionTimeLimitSeconds > 0;
     const securityEventUrl = settings.securityEventUrl;
-    const dueAt = settings.dueAt;
-    const countdownTarget = dueAt ? new Date(dueAt).getTime() : Date.now() + (60 * 60 * 1000);
+    const AUTO_SUBMIT_DELAY_MS = 1200;
+    const closesAtMs = Number(settings.closesAtMs) || null;
+    // Device clocks can be wrong; follow the server clock captured when the page was rendered.
+    const serverClockOffsetMs = Number(settings.serverNowMs) ? Number(settings.serverNowMs) - Date.now() : 0;
+    const serverNow = () => Date.now() + serverClockOffsetMs;
+    let countdownInterval = null;
     let currentIndex = 0;
     let warnings = Number(settings.warnings);
     let isAutoSubmitting = false;
@@ -22,8 +26,11 @@
     let questionTimerInterval = null;
     let pendingNextQuestionIndex = null;
     let nextQuestionConfirmed = false;
+    const assessmentForm = document.getElementById('assessmentAttemptForm');
     const nextQuestionModalElement = document.getElementById('nextQuestionConfirmModal');
     const nextQuestionModal = nextQuestionModalElement ? new bootstrap.Modal(nextQuestionModalElement) : null;
+    const submitConfirmModalElement = document.getElementById('submitConfirmModal');
+    const submitConfirmModal = submitConfirmModalElement ? new bootstrap.Modal(submitConfirmModalElement) : null;
     let currentQuestionSecondsLeft = questionTimeLimitSeconds;
     const questionSecondsLeft = new Map(cards.map((card, index) => [index, questionTimeLimitSeconds]));
     const expiredQuestions = new Set();
@@ -60,7 +67,8 @@
     const showSecurityWarning = (
         title = 'Security Warning',
         message = 'Restricted action detected. Stay on this assessment page.',
-        locked = false
+        locked = false,
+        showWarningCount = true
     ) => {
         const backdrop = document.getElementById('securityWarningBackdrop');
         const warningTitle = document.getElementById('securityWarningTitle');
@@ -75,6 +83,7 @@
         warningTitle.textContent = title;
         warningMessage.textContent = message;
         syncWarningDisplay();
+        document.getElementById('securityWarningCount')?.classList.toggle('d-none', ! showWarningCount);
         acknowledgeButton.disabled = locked;
         closeButton.disabled = locked;
         acknowledgeButton.innerHTML = locked
@@ -175,7 +184,7 @@
     };
 
     const submitAfterQuestionTimer = () => {
-        if (isFinalSubmitting) {
+        if (isFinalSubmitting || isAutoSubmitting) {
             return;
         }
 
@@ -284,21 +293,66 @@
         }
     };
 
-    const autoSubmitAssessment = () => {
-        if (isAutoSubmitting) {
+    const formatCountdown = (totalSeconds) => {
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+
+        return hours > 0
+            ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+            : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    };
+
+    const stopCountdown = () => {
+        if (countdownInterval) {
+            window.clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+    };
+
+    const dismissOpenModals = () => {
+        pendingNextQuestionIndex = null;
+        nextQuestionConfirmed = false;
+        nextQuestionModal?.hide();
+        submitConfirmModal?.hide();
+    };
+
+    // Shared by the warning limit and the overall time limit: freeze the attempt, then submit once.
+    const autoSubmitAssessment = (title, message, showWarningCount = true) => {
+        if (isAutoSubmitting || isFinalSubmitting) {
             return;
         }
 
         isAutoSubmitting = true;
-        showSecurityWarning(
-            'Warning Limit Reached',
-            'The warning limit was reached. Your assessment will be submitted automatically.',
-            true
-        );
+        stopQuestionTimer();
+        stopCountdown();
+        dismissOpenModals();
+        showSecurityWarning(title, message, true, showWarningCount);
 
         window.setTimeout(() => {
-            document.getElementById('assessmentAttemptForm')?.requestSubmit();
-        }, 1200);
+            assessmentForm?.requestSubmit();
+        }, AUTO_SUBMIT_DELAY_MS);
+    };
+
+    const updateCountdown = () => {
+        const display = document.getElementById('timeRemaining');
+
+        if (closesAtMs === null) {
+            if (display) display.textContent = '--:--';
+            return;
+        }
+
+        const remainingMs = Math.max(0, closesAtMs - serverNow());
+
+        if (display) display.textContent = formatCountdown(Math.ceil(remainingMs / 1000));
+
+        if (remainingMs === 0) {
+            autoSubmitAssessment(
+                'Time Is Up',
+                'The time for this assessment has ended. Your answers will be submitted automatically.',
+                false
+            );
+        }
     };
 
     const securityMessages = {
@@ -362,24 +416,14 @@
             syncWarningDisplay();
 
             if (result.should_auto_submit) {
-                autoSubmitAssessment();
+                autoSubmitAssessment(
+                    'Warning Limit Reached',
+                    'The warning limit was reached. Your assessment will be submitted automatically.'
+                );
             }
         } catch (error) {
             console.warn('Security event recording failed.', error);
         }
-    };
-
-    const updateCountdown = () => {
-        const remaining = Math.max(0, countdownTarget - Date.now());
-        const totalSeconds = Math.floor(remaining / 1000);
-        const hours = Math.floor(totalSeconds / 3600);
-        const minutes = Math.floor((totalSeconds % 3600) / 60);
-        const seconds = totalSeconds % 60;
-        const display = hours > 0
-            ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-            : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-
-        document.getElementById('timeRemaining').textContent = display;
     };
 
     document.querySelectorAll('input[type="radio"]').forEach((radio) => {
@@ -572,12 +616,6 @@
         setCurrentQuestion(0);
     }
 
-    const assessmentForm = document.getElementById('assessmentAttemptForm');
-    const submitConfirmModalElement = document.getElementById('submitConfirmModal');
-    const submitConfirmModal = submitConfirmModalElement
-        ? new bootstrap.Modal(submitConfirmModalElement)
-        : null;
-
     submitConfirmModalElement?.addEventListener('shown.bs.modal', () => {
         isSubmitConfirmOpen = true;
     });
@@ -587,7 +625,7 @@
     });
 
     document.getElementById('confirmSubmitAssessment')?.addEventListener('click', () => {
-        if (! assessmentForm || (oneQuestionMode && currentIndex < cards.length - 1)) {
+        if (! assessmentForm || isAutoSubmitting || (oneQuestionMode && currentIndex < cards.length - 1)) {
             return;
         }
 
@@ -632,5 +670,8 @@
 
     updateProgress();
     updateCountdown();
-    window.setInterval(updateCountdown, 1000);
+
+    if (closesAtMs !== null && ! isAutoSubmitting) {
+        countdownInterval = window.setInterval(updateCountdown, 1000);
+    }
 })();

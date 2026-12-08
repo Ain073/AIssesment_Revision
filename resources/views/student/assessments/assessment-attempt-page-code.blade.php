@@ -7,7 +7,9 @@
         'oneQuestionMode' => $isOneQuestionMode,
         'questionTimeLimitSeconds' => $questionTimeLimitSeconds,
         'securityEventUrl' => route('student.assessments.security-events.store', $publishAssessment),
-        'dueAt' => $dueIso,
+        // Epoch milliseconds; the server clock is the single source of truth for the countdown.
+        'closesAtMs' => $publishAssessment->closesAt()?->getTimestampMs(),
+        'serverNowMs' => now()->getTimestampMs(),
         'warnings' => $submission->warning_count,
     ];
 @endphp

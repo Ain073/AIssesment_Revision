@@ -17,7 +17,7 @@ const target = () => ({
 });
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-const setup = ({ copy = false, tab = true, screenshot = false, limit = 0, oneQuestion = false, questionSeconds = 0, count = 3, modalDelay = 0 } = {}) => {
+const setup = ({ copy = false, tab = true, screenshot = false, limit = 0, oneQuestion = false, questionSeconds = 0, count = 3, modalDelay = 0, closesInMs = null, serverOffsetMs = 0 } = {}) => {
     let now = 10000;
     let focused = true;
     let timerId = 0;
@@ -82,7 +82,9 @@ const setup = ({ copy = false, tab = true, screenshot = false, limit = 0, oneQue
     nodes.assessmentAttemptConfig = { textContent: JSON.stringify({
         warningLimit: limit, preventCopyPaste: copy, detectTabSwitch: tab,
         screenshotProtection: screenshot, oneQuestionMode: oneQuestion,
-        questionTimeLimitSeconds: questionSeconds, securityEventUrl: '/security-events', dueAt: null, warnings: 0,
+        questionTimeLimitSeconds: questionSeconds, securityEventUrl: '/security-events', warnings: 0,
+        closesAtMs: closesInMs === null ? null : now + serverOffsetMs + closesInMs,
+        serverNowMs: now + serverOffsetMs,
     }) };
     vm.runInNewContext(script, {
         window, document, console,
@@ -313,6 +315,68 @@ test('security auto-submission still works before the last question with Next co
     await env.advance(1200);
     assert.equal(env.nodes.currentQuestion.textContent, '1');
     assert.equal(env.nodes.assessmentAttemptForm.submitted, true);
+});
+
+test('overall time limit auto-submits once the closing time is reached', async () => {
+    const env = setup({ closesInMs: 3000 });
+    assert.equal(env.nodes.timeRemaining.textContent, '00:03');
+    await env.advance(2000);
+    assert.equal(env.nodes.timeRemaining.textContent, '00:01');
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, undefined);
+    await env.advance(1000);
+    assert.equal(env.nodes.timeRemaining.textContent, '00:00');
+    await env.advance(1200);
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, true);
+});
+
+test('countdown follows the server clock instead of a wrong device clock', async () => {
+    const env = setup({ closesInMs: 2000, serverOffsetMs: 5 * 60 * 1000 });
+    assert.equal(env.nodes.timeRemaining.textContent, '00:02');
+    await env.advance(3200);
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, true);
+});
+
+test('an already closed assessment auto-submits immediately on load', async () => {
+    const env = setup({ closesInMs: -1000 });
+    assert.equal(env.nodes.timeRemaining.textContent, '00:00');
+    await env.advance(1200);
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, true);
+});
+
+test('without a closing time the countdown is idle and never auto-submits', async () => {
+    const env = setup();
+    await env.advance(5000);
+    assert.equal(env.nodes.timeRemaining.textContent, '--:--');
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, undefined);
+});
+
+test('time expiry closes an open Next confirmation and submits before the last question', async () => {
+    const env = setup({ oneQuestion: true, questionSeconds: 60, closesInMs: 1000 });
+    env.cards[0].next.emit('click');
+    assert.equal(env.modals.get(env.nodes.nextQuestionConfirmModal).shown, true);
+    await env.advance(1000);
+    assert.equal(env.modals.get(env.nodes.nextQuestionConfirmModal).shown, false);
+    assert.equal(env.nodes.currentQuestion.textContent, '1');
+    await env.advance(1200);
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, true);
+});
+
+test('time expiry bypasses the manual submit confirmation', async () => {
+    const env = setup({ closesInMs: 1000 });
+    env.nodes.assessmentAttemptForm.requestSubmit();
+    assert.equal(env.modals.get(env.nodes.submitConfirmModal).shown, true);
+    await env.advance(2200);
+    assert.equal(env.modals.get(env.nodes.submitConfirmModal).shown, false);
+    assert.equal(env.nodes.assessmentAttemptForm.submitted, true);
+});
+
+test('security events are not recorded while the time-up submission is in progress', async () => {
+    const env = setup({ closesInMs: 1000 });
+    await env.advance(1000);
+    env.focus(false); await env.advance();
+    env.document.hidden = true; env.document.emit('visibilitychange');
+    await settle();
+    assert.deepEqual(env.requests, []);
 });
 
 for (const copy of [false, true]) for (const tab of [false, true]) for (const screenshot of [false, true]) {

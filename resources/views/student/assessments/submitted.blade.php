@@ -30,6 +30,10 @@
             <div class="alert alert-warning text-start mx-auto mb-4" style="max-width: 720px;">
                 This assessment was submitted automatically after reaching the warning limit.
             </div>
+        @elseif ($submission->completion_reason === \App\Models\Submission::COMPLETION_TIME_EXPIRED)
+            <div class="alert alert-info text-start mx-auto mb-4" style="max-width: 720px;">
+                This assessment was submitted automatically because the time limit ended.
+            </div>
         @endif
 
         <div class="d-flex flex-wrap justify-content-center gap-2">

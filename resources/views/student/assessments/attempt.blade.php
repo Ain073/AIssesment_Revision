@@ -20,7 +20,6 @@
         $itemCount = $items->count();
         $isOneQuestionMode = $publishAssessment->display_mode === \App\Models\PublishAssessment::DISPLAY_ONE_QUESTION;
         $questionTimeLimitSeconds = $isOneQuestionMode ? (int) ($publishAssessment->question_time_limit_seconds ?? 0) : 0;
-        $dueIso = $publishAssessment->due_at?->toIso8601String();
         $isMonitoringActive = $publishAssessment->prevent_copy_paste
             || $publishAssessment->detect_tab_switch
             || $publishAssessment->screenshot_protection;

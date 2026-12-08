@@ -130,6 +130,8 @@
                                         <span class="small text-secondary d-block">{{ $bestAttempt['submitted_at']->format('h:i A') }}</span>
                                         @if ($bestAttempt['completion_reason'] === \App\Models\Submission::COMPLETION_WARNING_LIMIT)
                                             <span class="badge text-bg-warning rounded-1 mt-1">Auto-submitted</span>
+                                        @elseif ($bestAttempt['completion_reason'] === \App\Models\Submission::COMPLETION_TIME_EXPIRED)
+                                            <span class="badge text-bg-secondary rounded-1 mt-1">Time expired</span>
                                         @endif
                                         @if ($bestAttempt['submission_timing'] === 'late')
                                             <span class="badge text-bg-warning rounded-1 mt-1">Late</span>

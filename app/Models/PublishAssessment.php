@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\UsesPublicId;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,6 +65,42 @@ class PublishAssessment extends Model
             'shuffle_choices' => 'boolean',
             'question_time_limit_seconds' => 'integer',
         ];
+    }
+
+    /**
+     * Moment the assessment stops accepting attempts. Due times are entered with
+     * minute precision, so the whole due minute is still treated as open.
+     */
+    public function closesAt(): ?CarbonInterface
+    {
+        return $this->due_at?->copy()->endOfMinute();
+    }
+
+    public function isClosedAt(?CarbonInterface $moment = null): bool
+    {
+        $closesAt = $this->closesAt();
+
+        return $closesAt !== null && $closesAt->lt($moment ?? now());
+    }
+
+    /**
+     * Attempts that are already in progress stay submittable for a short grace
+     * window after closing, so deadline auto-submits are not lost to latency.
+     */
+    public function acceptsInProgressSubmissionsAt(?CarbonInterface $moment = null): bool
+    {
+        $closesAt = $this->closesAt();
+
+        if ($closesAt === null) {
+            return true;
+        }
+
+        return $closesAt->copy()->addSeconds(self::submissionGraceSeconds())->gte($moment ?? now());
+    }
+
+    public static function submissionGraceSeconds(): int
+    {
+        return max((int) config('assessments.submission_grace_seconds', 30), 0);
     }
 
     public function assessment(): BelongsTo
