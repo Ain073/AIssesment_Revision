@@ -114,4 +114,9 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'super_admin' => [
+        'email' => env('SUPER_ADMIN_EMAIL', 'admin@psu.edu.ph'),
+        'password' => env('SUPER_ADMIN_PASSWORD'),
+    ],
+
 ];

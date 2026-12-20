@@ -172,13 +172,11 @@
     const loadPortalPage = async (url, pushHistory = true, preserveState = false) => {
         const requestId = ++latestPortalPageRequest;
         const preserveCurrentPage = preserveState && new URL(url, window.location.href).pathname === window.location.pathname;
-        const showLoading = ! preserveCurrentPage;
         const startingParams = new URL(window.location.href).searchParams;
         const scrollPosition = { x: window.scrollX, y: window.scrollY };
         const tableScrollPositions = preserveCurrentPage
             ? Array.from(document.querySelectorAll('.page-container .table-responsive'), (table) => ({ x: table.scrollLeft, y: table.scrollTop }))
             : [];
-        let fallingBackToNavigation = false;
 
         try {
             if (window.beforeReportNavigation && ! await window.beforeReportNavigation()) {
@@ -186,9 +184,6 @@
             }
             if (requestId !== latestPortalPageRequest) return true;
             cleanupBootstrapOverlays();
-            if (showLoading) {
-                document.body?.classList?.add('portal-loading');
-            }
 
             const response = await (window.portalFetch || fetch)(url, {
                 headers: {
@@ -303,67 +298,21 @@
                 return true;
             }
             if (! preserveCurrentPage && ! window.portalAuthenticationRequired) {
-                fallingBackToNavigation = true;
                 window.location.href = url;
             }
             return false;
-        } finally {
-            if (showLoading && requestId === latestPortalPageRequest && ! fallingBackToNavigation) {
-                document.body?.classList?.remove('portal-loading');
-            }
         }
-    };
-
-    const shouldShowFullNavigationLoading = (event, link) => {
-        if (
-            event.defaultPrevented
-            || event.button !== 0
-            || event.metaKey
-            || event.ctrlKey
-            || event.shiftKey
-            || event.altKey
-            || link.target
-            || link.hasAttribute('download')
-            || link.dataset.noLoading === 'true'
-            || link.dataset.bsToggle
-            || link.classList.contains('disabled')
-            || link.getAttribute('aria-disabled') === 'true'
-            || link.closest('.modal')
-            || window.beforeReportNavigation
-        ) {
-            return false;
-        }
-
-        const rawHref = (link.getAttribute('href') || '').trim();
-        if (! rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) {
-            return false;
-        }
-
-        const url = new URL(link.href, window.location.href);
-
-        return (url.protocol === 'http:' || url.protocol === 'https:')
-            && url.origin === window.location.origin
-            && url.href !== window.location.href
-            && ! url.hash
-            && ! /\/(download|export|pdf|sample)(\/|$)/i.test(url.pathname);
     };
 
     document.addEventListener('click', (event) => {
         const link = event.target.closest('a[href]');
 
-        if (! link) {
+        if (! link || ! shouldUseAjaxPage(event, link)) {
             return;
         }
 
-        if (shouldUseAjaxPage(event, link)) {
-            event.preventDefault();
-            loadPortalPage(link.href);
-            return;
-        }
-
-        if (shouldShowFullNavigationLoading(event, link)) {
-            document.body?.classList?.add('portal-loading');
-        }
+        event.preventDefault();
+        loadPortalPage(link.href);
     });
 
     document.addEventListener('change', (event) => {
@@ -427,10 +376,6 @@
 
     window.addEventListener('popstate', () => {
         loadPortalPage(window.location.href, false);
-    });
-
-    window.addEventListener('pageshow', () => {
-        document.body?.classList?.remove('portal-loading');
     });
 
     document.addEventListener('submit', async (event) => {

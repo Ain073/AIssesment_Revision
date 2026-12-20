@@ -5,15 +5,19 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class RoleAndSuperAdminSeeder extends Seeder
 {
-    private string $adminEmail = 'admin@psu.edu.ph';
-
     private string $legacyAdminEmail = 'superadmin@psu.edu.ph';
 
     public function run(): void
     {
+        $adminEmail = trim((string) config('auth.super_admin.email', 'admin@psu.edu.ph'));
+        if ($adminEmail === '') {
+            $adminEmail = 'admin@psu.edu.ph';
+        }
+
         $roles = [
             'super_admin',
             'admin_dean',
@@ -37,8 +41,8 @@ class RoleAndSuperAdminSeeder extends Seeder
             ->value('role_id');
 
         $admin = DB::table('users')
-            ->whereIn('email', [$this->adminEmail, $this->legacyAdminEmail])
-            ->orderByRaw('email = ? DESC', [$this->adminEmail])
+            ->whereIn('email', array_values(array_unique([$adminEmail, 'admin@psu.edu.ph', $this->legacyAdminEmail])))
+            ->orderByRaw('email = ? DESC', [$adminEmail])
             ->first();
 
         if ($admin) {
@@ -51,18 +55,26 @@ class RoleAndSuperAdminSeeder extends Seeder
                     'first_name' => 'Admin',
                     'middle_name' => null,
                     'last_name' => null,
-                    'email' => $this->adminEmail,
+                    'email' => $adminEmail,
                     'status' => 'active',
                     'updated_at' => now(),
                 ]);
         } else {
+            $adminPassword = (string) config('auth.super_admin.password', '');
+
+            if (trim($adminPassword) === '') {
+                throw new RuntimeException(
+                    'SUPER_ADMIN_PASSWORD must be set in the environment before seeding a new Admin account.'
+                );
+            }
+
             $userId = DB::table('users')->insertGetId([
                 'name' => 'Admin',
                 'first_name' => 'Admin',
                 'middle_name' => null,
                 'last_name' => null,
-                'email' => $this->adminEmail,
-                'password' => Hash::make('password'),
+                'email' => $adminEmail,
+                'password' => Hash::make($adminPassword),
                 'status' => 'active',
                 'created_at' => now(),
                 'updated_at' => now(),
