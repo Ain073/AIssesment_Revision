@@ -35,7 +35,10 @@ class AssessmentController extends BaseController
             ? AcademicClass::whereIn('class_id', ClassDetail::whereIn('class_details_id', PublishAssessment::query()
                 ->whereHas('assessment', fn ($query) => $query->where('instructor_id', $instructorProfile->instructor_profile_id))
                 ->select('class_details_id'))->select('class_id'))
-                ->with('program')->get()->sortBy(fn ($class) => $class->class_name)->values()
+                ->with(['program', 'subject'])
+                ->get()
+                ->sortBy(fn ($class): string => strtolower(trim(($class->subject?->subject_code ?? '').' '.$class->class_name.' '.($class->school_year ?? ''))))
+                ->values()
             : collect();
         $assessments = $instructorProfile
             ? $instructorProfile->assessments()

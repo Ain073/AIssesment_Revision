@@ -84,7 +84,7 @@
                     <option value="">All Classes</option>
                     @foreach ($publishedClassOptions as $class)
                         <option value="{{ $class->class_id }}" @selected((string) request('class') === (string) $class->class_id)>
-                            {{ $class->class_name }}{{ $class->school_year ? ' - AY '.$class->school_year : '' }}
+                            {{ $class->subject?->subject_code ? $class->subject->subject_code.' - ' : '' }}{{ $class->class_name }}{{ $class->school_year ? ' (AY '.$class->school_year.')' : '' }}
                         </option>
                     @endforeach
                 </select>

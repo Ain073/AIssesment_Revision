@@ -56,10 +56,7 @@
                     <option value="">All classes</option>
                     @foreach ($classes as $class)
                         <option value="{{ $class->class_id }}" @selected($selectedClassId === (int) $class->class_id)>
-                            {{ $class->displayName() }}
-                            @if ($class->subject?->subject_code)
-                                - {{ $class->subject->subject_code }}
-                            @endif
+                            {{ $class->subject?->subject_code ? $class->subject->subject_code.' - ' : '' }}{{ $class->displayName() }}{{ $class->school_year ? ' (AY '.$class->school_year.')' : '' }}
                         </option>
                     @endforeach
                 </select>

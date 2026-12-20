@@ -31,7 +31,7 @@ class ReportController extends BaseController
             ->map(fn ($publishAssessment) => $publishAssessment->class)
             ->filter(fn ($class): bool => (bool) $class?->class_id)
             ->unique('class_id')
-            ->sortBy(fn ($class): string => Str::lower(trim($class->displayName().' '.$class->class_name)))
+            ->sortBy(fn ($class): string => Str::lower(trim(($class->subject?->subject_code ?? '').' '.$class->displayName().' '.($class->school_year ?? ''))))
             ->values();
         $classId = $request->integer('class');
         $selectedClassId = $classes->contains('class_id', $classId) ? $classId : null;
